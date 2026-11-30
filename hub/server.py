@@ -896,11 +896,29 @@ async def stream_deriv(ws, symbol, tf):
 
 # ---------------- Access control ----------------
 def _origin_ok(origin):
-    """Default allowlist is this server's own pages; HUB_ALLOWED_ORIGINS replaces it."""
+    """Any loopback origin by default; HUB_ALLOWED_ORIGINS replaces that with an
+    exact allowlist.
+
+    Not an exact port match by default, because the port the browser sees is not
+    necessarily the port this process listens on: in a container the page is
+    published on the host as 58770 while HTTP_PORT inside is 8770, and an exact
+    match would refuse the chart's own WebSocket. Matching on "is this loopback"
+    instead still closes the hole that matters -- a WebSocket is not subject to
+    the same-origin policy, so without any check a REMOTE page the operator
+    happened to visit could stream from this process. Set HUB_ALLOWED_ORIGINS
+    when the chart is served from a real hostname, or when another program on
+    this machine should not be able to connect either.
+    """
     if not origin:
         return True  # not a browser; the token is what gates these clients
-    allowed = ALLOWED_ORIGINS or {f"http://localhost:{HTTP_PORT}", f"http://127.0.0.1:{HTTP_PORT}"}
-    return origin in allowed
+    if ALLOWED_ORIGINS:
+        return origin in ALLOWED_ORIGINS
+    from urllib.parse import urlparse
+    try:
+        host = urlparse(origin).hostname
+    except ValueError:
+        return False
+    return host in ("localhost", "127.0.0.1", "::1")
 
 
 def _token_ok(given):

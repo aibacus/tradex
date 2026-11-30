@@ -40,6 +40,12 @@ import logbus, feedlog, cait_feed
 
 HTTP_PORT = int(os.environ.get("HUB_HTTP_PORT", "8770"))
 WS_PORT = int(os.environ.get("HUB_WS_PORT", "8765"))
+# The port the BROWSER should connect to, which is not always the one this
+# process listens on: behind a container port mapping or a reverse proxy the
+# page is served from one port and the WebSocket published on another. The page
+# reads this from /api/symbols; it defaults to the listening port, so a plain
+# `python hub/server.py` is unaffected.
+PUBLIC_WS_PORT = int(os.environ.get("HUB_PUBLIC_WS_PORT", "") or WS_PORT)
 # Listen address. Upstream binds 127.0.0.1 and that stays the default: a chart that
 # is only ever opened on this machine should not be on the network. A container is
 # the exception — its own loopback is unreachable from outside it — so HUB_BIND
@@ -1170,7 +1176,7 @@ class LabHandler(SimpleHTTPRequestHandler):
             crypto = [{"ticker": t, "name": n, "source": "binance", "group": "crypto"} for t, n in CRYPTO]
             mt5_list, err = mt5_symbol_list()
             return self._json({"symbols": arm_symbols_cache + bybit_symbols_cache + deriv_symbols_cache + cait_feed.symbols() + mt5_list + crypto, "mt5": err or "ok", "arm": arm_status["msg"],
-                               "deriv": len(deriv_symbols_cache), "bybit": len(bybit_symbols_cache), "ws_port": WS_PORT}, 200)
+                               "deriv": len(deriv_symbols_cache), "bybit": len(bybit_symbols_cache), "ws_port": PUBLIC_WS_PORT}, 200)
         if self.path.startswith("/api/restart"):
             return self._json(restart_state, 200)
         if self.path.startswith("/api/logs"):
